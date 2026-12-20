@@ -19,6 +19,7 @@ import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
+import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
@@ -57,7 +58,8 @@ final class MarkdownRenderer {
 
 	private final TextContentRenderer text = TextContentRenderer.builder().extensions(EXTENSIONS).build();
 
-	record Rendered(String html, List<Heading> headings, String firstParagraph, String beforeTruncate, int words) {
+	record Rendered(String html, List<Heading> headings, String firstParagraph, @Nullable String beforeTruncate,
+			int words) {
 	}
 
 	Rendered render(String markdown) {
@@ -370,42 +372,115 @@ final class MarkdownRenderer {
 	}
 
 	/**
-	 * The plain text before the first {@code <!-- truncate -->} comment, or empty when there is none.
-	 * One inside code, or written as code, does not count.
+	 * The plain text before the first {@code <!-- truncate -->} comment, or null when the body holds
+	 * none. The comment counts wherever it sits in the markup, nested nodes included, but only as a
+	 * real comment: not one written in code, and not marker text that is part of a tag, like an
+	 * attribute's value. A comment with nothing before it gives empty text.
 	 */
-	private static String beforeTruncate(Node document) {
-		StringBuilder out = new StringBuilder();
-		boolean truncated = false;
-		for (Node node = document.getFirstChild(); node != null && !truncated; node = node.getNext()) {
-			if (endsSummary(node)) {
-				truncated = true;
+	private static @Nullable String beforeTruncate(Node document) {
+		class Before extends AbstractVisitor {
+
+			private final StringBuilder out = new StringBuilder();
+
+			private boolean truncated;
+
+			@Override
+			public void visit(Text text) {
+				append(text.getLiteral());
 			}
-			else if (node instanceof Paragraph paragraph) {
-				// The comment can sit inside a paragraph, between its words.
-				for (Node inline = paragraph.getFirstChild(); inline != null; inline = inline.getNext()) {
-					if (endsSummary(inline)) {
-						truncated = true;
-						break;
-					}
-					plainText(inline, out);
+
+			@Override
+			public void visit(Code code) {
+				append(code.getLiteral());
+			}
+
+			@Override
+			public void visit(SoftLineBreak lineBreak) {
+				append(" ");
+			}
+
+			@Override
+			public void visit(HardLineBreak lineBreak) {
+				append(" ");
+			}
+
+			// Each stretch of running text ends with a space, so paragraphs, headings and list
+			// items stay apart: Red Blue, not RedBlue.
+			@Override
+			public void visit(Paragraph paragraph) {
+				stretch(paragraph);
+			}
+
+			@Override
+			public void visit(org.commonmark.node.Heading heading) {
+				stretch(heading);
+			}
+
+			@Override
+			public void visit(ListItem item) {
+				stretch(item);
+			}
+
+			@Override
+			public void visit(HtmlInline inline) {
+				if (TRUNCATE.matcher(inline.getLiteral()).matches()) {
+					truncated = true;
 				}
-				out.append(' ');
 			}
-			else {
-				plainText(node, out);
-				out.append(' ');
+
+			@Override
+			public void visit(HtmlBlock block) {
+				if (endsSummary(block.getLiteral())) {
+					truncated = true;
+				}
+			}
+
+			private void stretch(Node node) {
+				if (!truncated) {
+					visitChildren(node);
+					append(" ");
+				}
+			}
+
+			private void append(String text) {
+				if (!truncated) {
+					out.append(text);
+				}
 			}
 		}
-		return truncated ? out.toString().replaceAll("\\s+", " ").strip() : "";
+		Before before = new Before();
+		document.accept(before);
+		return before.truncated ? before.out.toString().replaceAll("\\s+", " ").strip() : null;
 	}
 
-	/** True when raw HTML is the comment that ends a summary: {@code <!-- truncate -->}. */
-	private static boolean endsSummary(Node node) {
-		if (node instanceof HtmlBlock block) {
-			return TRUNCATE.matcher(block.getLiteral()).find();
-		}
-		if (node instanceof HtmlInline inline) {
-			return TRUNCATE.matcher(inline.getLiteral()).find();
+	/**
+	 * True when raw HTML holds the comment that ends a summary, {@code <!-- truncate -->}, outside
+	 * every tag. Marker text inside one, like an attribute's value, is not a comment.
+	 */
+	private static boolean endsSummary(String html) {
+		boolean inTag = false;
+		char quote = 0;
+		for (int at = 0; at < html.length(); at++) {
+			char character = html.charAt(at);
+			if (inTag) {
+				if (quote != 0) {
+					if (character == quote) {
+						quote = 0;
+					}
+				}
+				else if (character == '"' || character == '\'') {
+					quote = character;
+				}
+				else if (character == '>') {
+					inTag = false;
+				}
+			}
+			else if (character == '<') {
+				if (html.startsWith("<!--", at) && TRUNCATE.matcher(html).region(at, html.length()).lookingAt()) {
+					return true;
+				}
+				inTag = true;
+			}
 		}
 		return false;
 	}

@@ -206,10 +206,11 @@ public final class PostParser {
 		}
 		String lede = summary != null ? summary.strip() : "";
 
-		// With no written summary, the text before a <!-- truncate --> comment stands in, and with
-		// no comment, the first paragraph does.
+		// With no written summary, the text before a <!-- truncate --> comment stands in, and only
+		// when the body holds no comment at all does the first paragraph. A comment with nothing
+		// before it reads as an empty summary, not as a missing one.
 		String inferred = rendered.beforeTruncate();
-		if (inferred.isEmpty()) {
+		if (inferred == null) {
 			inferred = rendered.firstParagraph();
 		}
 
