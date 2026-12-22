@@ -20,7 +20,7 @@ of Markdown files into posts that every page, feed and the MCP server can share.
 | POSTS-7 | If a slug is empty or is a route word (`page`, `tags`, `archive`), then the system shall skip the file and log a warning that names it. |
 | POSTS-8 | The system shall read `tags` written as `[a, b]` or as one `- item` per line. |
 | POSTS-9 | The system shall list published posts newest first. |
-| POSTS-10 | When a post has no `summary`, the system shall use its `description`, else the text before the first `<!-- truncate -->` comment, else the text of its first paragraph, in that order, cut at a word to at most 200 characters. |
+| POSTS-10 | When a post has neither `summary` nor `description`, the system shall use the text before the first `<!-- truncate -->` comment (POSTS-19) or, without a marker, the first paragraph. Only summaries drawn from the body are cut at a word to at most 200 characters. |
 | POSTS-11 | The system shall give each post a reading time of its word count divided by 200, rounded up, and at least one minute. |
 | POSTS-12 | The system shall give each `##` heading an id made from its text, and list those headings in order. |
 | POSTS-13 | The system shall read posts from `beansprout.posts.location`, which defaults to `classpath:posts/`, including subfolders. |

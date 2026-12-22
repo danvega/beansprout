@@ -130,11 +130,12 @@ Open `http://localhost:8080/blog`.
 | A page only people with the link find | `unlisted: true` |
 | To publish it later | a date in the future, like `date: 2026-12-01T09:00` |
 
-No `summary`? The `description` stands in, then the text before a `<!-- truncate -->` comment, then
-the first paragraph, in that order, cut at a word to at most 200 characters. Write the post's
-opening and put `<!-- truncate -->` on its own line: the text before the comment is the summary, so
-a body of `One.`, `Two.`, then the comment reads as `One. Two.`. A `description: Chosen` wins over
-the body either way.
+Beansprout uses your `summary` in full. If you leave it out, it uses your full `description` instead.
+
+Leave both out to use the first paragraph. To choose a different stopping point, put
+`<!-- truncate -->` after your opening text. Beansprout uses the plain text before the first
+marker, even if it spans several paragraphs. Only summaries taken from the post body are
+limited to 200 characters, cut at a word boundary.
 
 ## Posts with pictures
 
