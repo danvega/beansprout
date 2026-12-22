@@ -20,7 +20,7 @@ of Markdown files into posts that every page, feed and the MCP server can share.
 | POSTS-7 | If a slug is empty or is a route word (`page`, `tags`, `archive`), then the system shall skip the file and log a warning that names it. |
 | POSTS-8 | The system shall read `tags` written as `[a, b]` or as one `- item` per line. |
 | POSTS-9 | The system shall list published posts newest first. |
-| POSTS-10 | When a post has no `summary`, the system shall use the text of its first paragraph, cut at a word to at most 200 characters. |
+| POSTS-10 | When a post has no `summary`, the system shall use its `description`, else the text before the first `<!-- truncate -->` comment, else the text of its first paragraph, in that order, cut at a word to at most 200 characters. |
 | POSTS-11 | The system shall give each post a reading time of its word count divided by 200, rounded up, and at least one minute. |
 | POSTS-12 | The system shall give each `##` heading an id made from its text, and list those headings in order. |
 | POSTS-13 | The system shall read posts from `beansprout.posts.location`, which defaults to `classpath:posts/`, including subfolders. |
@@ -29,6 +29,7 @@ of Markdown files into posts that every page, feed and the MCP server can share.
 | POSTS-16 | If a post has `draft: true`, then the system shall not list it or find it by slug. |
 | POSTS-17 | If a post's date is in the future, then the system shall hide it until that moment, with no restart and no reload. |
 | POSTS-18 | If `draft` is set to anything but `true` or `false`, then the system shall skip the file and log a warning that names it. |
+| POSTS-19 | When a post has no `summary` and no `description`, and its body holds a `<!-- truncate -->` comment (a real comment, not marker text inside code or a tag, wherever in the markup it sits), the system shall use the plain text before the first such comment as its summary: empty when nothing precedes it, cut at a word to at most 200 characters. |
 
 ## Frontmatter
 

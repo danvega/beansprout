@@ -19,6 +19,7 @@ import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
+import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
@@ -42,6 +43,11 @@ final class MarkdownRenderer {
 	 */
 	private static final Pattern COMMENT = Pattern.compile("(?s)<!--(?:>|->|.*?(?:--!?>|$))");
 
+	/**
+	 * The comment that ends a summary: {@code <!-- truncate -->}.
+	 */
+	private static final Pattern TRUNCATE = Pattern.compile("<!--\\s*truncate\\s*-->");
+
 	private final Parser parser = Parser.builder().extensions(EXTENSIONS).build();
 
 	private final CodeHighlighter highlighter;
@@ -52,7 +58,8 @@ final class MarkdownRenderer {
 
 	private final TextContentRenderer text = TextContentRenderer.builder().extensions(EXTENSIONS).build();
 
-	record Rendered(String html, List<Heading> headings, String firstParagraph, int words) {
+	record Rendered(String html, List<Heading> headings, String firstParagraph, @Nullable String beforeTruncate,
+			int words) {
 	}
 
 	Rendered render(String markdown) {
@@ -131,7 +138,7 @@ final class MarkdownRenderer {
 		// The context path first: a bundle's images get the bundle's address, which already holds it.
 		body = withRoot(body, root);
 		return new Rendered(images == null ? body : inFolder(body, images), headings, firstParagraph(document),
-				countWords(text.render(document)));
+				beforeTruncate(document), countWords(text.render(document)));
 	}
 
 	/** The tags whose address gets the context path, each with the attribute that holds it. */
@@ -364,9 +371,128 @@ final class MarkdownRenderer {
 		return "";
 	}
 
+	/**
+	 * The plain text before the first {@code <!-- truncate -->} comment, or null when the body holds
+	 * none. The comment counts wherever it sits in the markup, nested nodes included, but only as a
+	 * real comment: not one written in code, and not marker text that is part of a tag, like an
+	 * attribute's value. A comment with nothing before it gives empty text.
+	 */
+	private static @Nullable String beforeTruncate(Node document) {
+		class Before extends AbstractVisitor {
+
+			private final StringBuilder out = new StringBuilder();
+
+			private boolean truncated;
+
+			@Override
+			public void visit(Text text) {
+				append(text.getLiteral());
+			}
+
+			@Override
+			public void visit(Code code) {
+				append(code.getLiteral());
+			}
+
+			@Override
+			public void visit(SoftLineBreak lineBreak) {
+				append(" ");
+			}
+
+			@Override
+			public void visit(HardLineBreak lineBreak) {
+				append(" ");
+			}
+
+			// Each stretch of running text ends with a space, so paragraphs, headings and list
+			// items stay apart: Red Blue, not RedBlue.
+			@Override
+			public void visit(Paragraph paragraph) {
+				stretch(paragraph);
+			}
+
+			@Override
+			public void visit(org.commonmark.node.Heading heading) {
+				stretch(heading);
+			}
+
+			@Override
+			public void visit(ListItem item) {
+				stretch(item);
+			}
+
+			@Override
+			public void visit(HtmlInline inline) {
+				if (TRUNCATE.matcher(inline.getLiteral()).matches()) {
+					truncated = true;
+				}
+			}
+
+			@Override
+			public void visit(HtmlBlock block) {
+				if (endsSummary(block.getLiteral())) {
+					truncated = true;
+				}
+			}
+
+			private void stretch(Node node) {
+				if (!truncated) {
+					visitChildren(node);
+					append(" ");
+				}
+			}
+
+			private void append(String text) {
+				if (!truncated) {
+					out.append(text);
+				}
+			}
+		}
+		Before before = new Before();
+		document.accept(before);
+		return before.truncated ? before.out.toString().replaceAll("\\s+", " ").strip() : null;
+	}
+
+	/**
+	 * True when raw HTML holds the comment that ends a summary, {@code <!-- truncate -->}, outside
+	 * every tag. Marker text inside one, like an attribute's value, is not a comment.
+	 */
+	private static boolean endsSummary(String html) {
+		boolean inTag = false;
+		char quote = 0;
+		for (int at = 0; at < html.length(); at++) {
+			char character = html.charAt(at);
+			if (inTag) {
+				if (quote != 0) {
+					if (character == quote) {
+						quote = 0;
+					}
+				}
+				else if (character == '"' || character == '\'') {
+					quote = character;
+				}
+				else if (character == '>') {
+					inTag = false;
+				}
+			}
+			else if (character == '<') {
+				if (html.startsWith("<!--", at) && TRUNCATE.matcher(html).region(at, html.length()).lookingAt()) {
+					return true;
+				}
+				inTag = true;
+			}
+		}
+		return false;
+	}
+
 	/** The text a reader sees: literal text and inline code, with line breaks as spaces. */
 	private static String plain(Node node) {
 		StringBuilder out = new StringBuilder();
+		plainText(node, out);
+		return out.toString().strip();
+	}
+
+	private static void plainText(Node node, StringBuilder out) {
 		node.accept(new AbstractVisitor() {
 			@Override
 			public void visit(Text text) {
@@ -388,7 +514,6 @@ final class MarkdownRenderer {
 				out.append(' ');
 			}
 		});
-		return out.toString().strip();
 	}
 
 	private static String unique(String base, Map<String, Integer> used, Set<String> taken) {

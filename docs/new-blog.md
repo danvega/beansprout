@@ -130,6 +130,12 @@ Open `http://localhost:8080/blog`.
 | A page only people with the link find | `unlisted: true` |
 | To publish it later | a date in the future, like `date: 2026-12-01T09:00` |
 
+No `summary`? The `description` stands in, then the text before a `<!-- truncate -->` comment, then
+the first paragraph, in that order, cut at a word to at most 200 characters. Write the post's
+opening and put `<!-- truncate -->` on its own line: the text before the comment is the summary, so
+a body of `One.`, `Two.`, then the comment reads as `One. Two.`. A `description: Chosen` wins over
+the body either way.
+
 ## Posts with pictures
 
 A post can be a folder instead of a file. Put `index.md` in a folder, and put the post's pictures
